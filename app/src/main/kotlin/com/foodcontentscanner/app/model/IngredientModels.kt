@@ -130,6 +130,7 @@ data class ScanResult(
     val productHint: String,
     val rawOcrText: String,
     val ingredientsSectionText: String,
+    val editedIngredientsText: String? = null,
     val ingredients: List<IngredientAnalysis>,
     val timingRecommendation: MealTimingRecommendation,
     val hasAnyPercentage: Boolean,

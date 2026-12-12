@@ -578,7 +578,7 @@ class ScannerViewModel(
             }
 
             val updatedScan = currentScan.copy(
-                ingredientsSectionText = editedSummaryText,
+                editedIngredientsText = editedSummaryText,
                 ingredients = analyzed,
                 timingRecommendation = timing,
                 hasAnyPercentage = hasAnyPct,

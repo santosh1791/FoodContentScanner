@@ -104,6 +104,7 @@ class ScanHistoryRepository(context: Context) {
             put("productHint", result.productHint)
             put("rawOcrText", result.rawOcrText)
             put("ingredientsSectionText", result.ingredientsSectionText)
+            put("editedIngredientsText", result.editedIngredientsText ?: JSONObject.NULL)
             put("hasAnyPercentage", result.hasAnyPercentage)
             put("onlineSearchSucceeded", result.onlineSearchSucceeded)
             put("photoCount", result.photoCount)
@@ -191,6 +192,7 @@ class ScanHistoryRepository(context: Context) {
             productHint = json.getString("productHint"),
             rawOcrText = json.getString("rawOcrText"),
             ingredientsSectionText = json.getString("ingredientsSectionText"),
+            editedIngredientsText = json.optString("editedIngredientsText").takeIf { it.isNotBlank() && it != "null" },
             ingredients = ingredients,
             timingRecommendation = timing,
             hasAnyPercentage = json.getBoolean("hasAnyPercentage"),
