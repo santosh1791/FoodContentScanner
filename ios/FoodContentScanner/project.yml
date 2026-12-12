@@ -1,0 +1,30 @@
+name: FoodContentScanner
+options:
+  bundleIdPrefix: com.foodcontentscanner
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  FoodContentScanner:
+    type: application
+    platform: iOS
+    sources:
+      - path: FoodContentScanner
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.foodcontentscanner.app
+        INFOPLIST_FILE: FoodContentScanner/Info.plist
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  FoodContentScannerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FoodContentScannerTests
+    dependencies:
+      - target: FoodContentScanner
+    settings:
+      base:
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES

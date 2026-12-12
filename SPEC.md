@@ -161,3 +161,13 @@ Each `RegulatoryFinding` stores `authority`, `detail`, `sourceTitle`, and `sourc
   .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
   ```
 - **Output APK:** `app/build/outputs/apk/debug/app-debug.apk`
+
+## 7. Apple iPhone (iOS) Implementation (`ios/FoodContentScanner`)
+A feature-parity native **iOS 16+ SwiftUI** project lives under `ios/FoodContentScanner/`:
+- **Xcode Project & Scheme:** `ios/FoodContentScanner/FoodContentScanner.xcodeproj` (and `project.yml` for XcodeGen).
+- **Frameworks:** `SwiftUI`, `AVFoundation` (live camera preview + torch + photo capture), `PhotosUI` (`PhotosPicker`), `Vision` (`VNRecognizeTextRequest` on-device OCR), and `URLSession` (multi-source public web research).
+- **Full Feature Parity:**
+  - Launch on `HistoryHomeView` (previous scans stored in `Documents/scan_history/` with cropped JPEGs); opens camera only on **New Scan**.
+  - Stops `AVCaptureSession` immediately on photo capture; interactive corner/edge/box cropper (`CropImageView`) with iterative **Apply Crop**, **Reset**, **+ Add Photo** (with Multi-Photo Mode banner), and cross-photo deduplication.
+  - OCR-first pipeline (`VisionOcrService` + `ReadabilityChecker.diagnoseUnreadableImage`), 2-pass multi-source consensus engine (`IngredientResearchService` + `IngredientConsensusEngine` + `IngredientKnowledgeBase`), `MealTimingAnalyzer`, interactive `IngredientPieChartView`, separated **Government Bans / Legal Restrictions & Limits / Usage Recommendations** opening in Safari, **Edit Ingredients & %** sheet (`EditIngredientsSheet`) preserving original OCR text alongside edited text, and `IngredientParserTests.swift` XCTests.
+- **Note on Building iOS:** Compiling and running `FoodContentScanner.xcodeproj` requires **macOS + Xcode 15+** (cannot be compiled natively on Windows).
