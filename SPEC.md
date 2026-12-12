@@ -117,6 +117,7 @@ Each `RegulatoryFinding` stores `authority`, `detail`, `sourceTitle`, and `sourc
   - `extractIngredientsSection()`: Isolates text between `Ingredients`/`Contents` headers and trailing sections (`Nutrition`, `Allergen`, `Best Before`, `Manufactured By`, `MRP`, etc.).
   - `parseIngredients()`: Splits outside nested parentheses using `findMatchingParen()`, extracts printed percentages (`Potatoes (62%)`, `Seasoning 10%`, `Edible Vegetable Oil (Palmolein Oil) (28%)`), resolves `INS`/`E` codes, and recursively expands nested additive groups (`Flavour Enhancers (INS 621, 627)`) without inventing missing percentages.
   - `mergeAndDeduplicate()`: Merges ingredient lists across multiple cropped photos, removing overlapping duplicates by normalized ingredient name (including singular/plural stems) and `INS`/`E` additive code while preferring entries that carry printed percentages or additive codes.
+  - `fromEditedEntry()`: Converts user-corrected ingredient name and optional percentage text into a `ParsedIngredient` with freshly extracted `INS`/`E` codes for re-analysis.
 
 ### 5.3 Multi-Source Public Web Research & Consensus Engine
 - **`data/IngredientResearchService.kt`**:
@@ -145,8 +146,9 @@ Each `RegulatoryFinding` stores `authority`, `detail`, `sourceTitle`, and `sourc
 - **`ui/scanner/ScannerViewModel.kt`**: `AndroidViewModel` coordinating saved scan history, camera capture review, iterative cropping (`applyCropSelection`, `resetCropToOriginal`), OCR-first analysis, and `runSampleScan()`.
 - **`ui/scanner/CameraScreen.kt`**: Live CameraX preview with torch toggle, gallery picker, demo button, `CapturedPhotoCropContent`, loading overlay, and readability error `AlertDialog`.
 - **`ui/components/IngredientPieChart.kt`**: Custom Compose `Canvas` pie chart for ingredients with printed `%`, adding an `Other Unlisted %` slice when total printed `% < 99%`, with polar-coordinate tap hit-testing.
-- **`ui/results/ResultsScreen.kt`**: Displays Deep Red alerts, multi-source status, **Cropped Label Photos** gallery (with full-screen zoom dialog), `MealTimingCard`, `IngredientPieChart`, 5-tier legend, clickable ingredient cards with separated `Banned` / `Restricted` / `Advised` chips, and collapsible scanned label text.
-- **`ui/components/IngredientDetailSheet.kt`**: Modal bottom sheet with theme-aware surface/text contrast (Light & Dark mode safe), chemical name, health benefits/risks, separated clickable cards for **Government Bans**, **Legal Restrictions & Limits**, and **Usage Recommendations**, plus live web research summary.
+- **`ui/results/ResultsScreen.kt`**: Displays Deep Red alerts, multi-source status, **Cropped Label Photos** gallery (with full-screen zoom dialog), `MealTimingCard`, `IngredientPieChart`, 5-tier legend, clickable ingredient cards with separated `Banned` / `Restricted` / `Advised` chips, an **Edit / Fix** trigger on the top bar and cards, and collapsible scanned label text.
+- **`ui/components/EditIngredientsSheet.kt`**: Modal editor allowing users to correct OCR-scanned ingredient names, edit/add/clear percentages, delete false lines, add missing ingredients, and trigger full **Re-Analyze** (preserving cropped photos in saved scan history).
+- **`ui/components/IngredientDetailSheet.kt`**: Modal bottom sheet with theme-aware surface/text contrast (Light & Dark mode safe), edit shortcut, chemical name, health benefits/risks, separated clickable cards for **Government Bans**, **Legal Restrictions & Limits**, and **Usage Recommendations**, plus live web research summary.
 
 ---
 

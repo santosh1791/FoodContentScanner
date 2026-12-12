@@ -295,6 +295,34 @@ object IngredientParser {
         )
     }
 
+    /**
+     * Parses a user-edited ingredient name and optional percentage text (e.g. "62", "62.5", or "62%")
+     * into a clean [ParsedIngredient] for re-analysis.
+     */
+    fun fromEditedEntry(name: String, percentageText: String): ParsedIngredient? {
+        val cleanName = name.trim().replace(Regex("""\s+"""), " ")
+        if (cleanName.length < 2) return null
+
+        val parsedPct = percentageText
+            .trim()
+            .removeSuffix("%")
+            .trim()
+            .replace(',', '.')
+            .toDoubleOrNull()
+            ?.takeIf { it in 0.01..100.0 }
+
+        val code = extractAdditiveCode(cleanName)
+        val queryName = cleanSearchQuery(cleanName, code)
+
+        return ParsedIngredient(
+            rawText = if (parsedPct != null) "$cleanName ($parsedPct%)" else cleanName,
+            displayName = cleanName,
+            searchQueryName = queryName,
+            additiveCode = code,
+            percentage = parsedPct,
+        )
+    }
+
     private fun extractPercent(text: String): Double? {
         val candidate = trailingPercentRegex.find(text)?.groupValues?.get(1)
             ?: leadingPercentRegex.find(text)?.groupValues?.get(1)

@@ -228,6 +228,21 @@ class IngredientParserTest {
         assertTrue(dedup.ingredients.any { it.additiveCode == "INS 621" })
     }
 
+    @Test
+    fun fromEditedEntry_parsesCorrectedNamesCodesAndPercentages() {
+        val editedWithPct = IngredientParser.fromEditedEntry("Turmeric Powder", "12.5%")
+        assertNotNull(editedWithPct)
+        assertEquals("Turmeric Powder", editedWithPct!!.displayName)
+        assertEquals(12.5, editedWithPct.percentage!!, 0.01)
+
+        val editedWithCode = IngredientParser.fromEditedEntry("Flavour Enhancer (INS 621)", "")
+        assertNotNull(editedWithCode)
+        assertEquals("INS 621", editedWithCode!!.additiveCode)
+        assertNull(editedWithCode.percentage)
+
+        assertNull(IngredientParser.fromEditedEntry(" ", "50"))
+    }
+
     private fun fakeAnalysis(
         name: String,
         tier: SafetyTier,

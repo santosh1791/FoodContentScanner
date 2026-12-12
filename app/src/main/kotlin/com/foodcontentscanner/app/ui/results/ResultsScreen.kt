@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Dangerous
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Gavel
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -87,8 +89,10 @@ import com.foodcontentscanner.app.model.MealTimingRecommendation
 import com.foodcontentscanner.app.model.SafetyTier
 import com.foodcontentscanner.app.model.ScanResult
 import com.foodcontentscanner.app.model.TimeSlotVerdict
+import com.foodcontentscanner.app.ui.components.EditIngredientsSheet
 import com.foodcontentscanner.app.ui.components.IngredientDetailSheet
 import com.foodcontentscanner.app.ui.components.IngredientPieChart
+import com.foodcontentscanner.app.ui.scanner.EditableIngredientDraft
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -96,8 +100,15 @@ fun ResultsScreen(
     scanResult: ScanResult,
     selectedIngredient: IngredientAnalysis?,
     highlightUnlisted: Boolean,
+    isEditingIngredients: Boolean = false,
+    focusEditIngredientId: String? = null,
+    isReanalyzing: Boolean = false,
+    reanalyzingStep: String = "",
     onSelectIngredient: (IngredientAnalysis?) -> Unit,
     onUnlistedSliceTapped: () -> Unit,
+    onOpenIngredientEditor: (String?) -> Unit = {},
+    onDismissIngredientEditor: () -> Unit = {},
+    onReanalyzeEdited: (List<EditableIngredientDraft>) -> Unit = {},
     onBackToHistory: () -> Unit,
     onScanAgain: () -> Unit,
 ) {
@@ -167,6 +178,12 @@ fun ResultsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { onOpenIngredientEditor(null) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit Ingredients & Re-Analyze",
+                        )
+                    }
                     FilledTonalButton(
                         onClick = onScanAgain,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -374,18 +391,30 @@ fun ResultsScreen(
             // 4. Ingredients WITH printed %
             if (percentageItems.isNotEmpty()) {
                 item {
-                    Text(
-                        text = "Ingredients with Printed Percentage (${percentageItems.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Ingredients with Printed Percentage (${percentageItems.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onOpenIngredientEditor(null) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit / Fix")
+                        }
+                    }
                 }
                 items(percentageItems, key = { "pct_${it.id}" }) { item ->
                     IngredientRowCard(
                         ingredient = item,
                         highlighted = false,
                         onClick = { onSelectIngredient(item) },
+                        onEditClick = { onOpenIngredientEditor(item.id) },
                         onRestrictionClick = { url -> openUrlInBrowser(url) },
                     )
                 }
@@ -394,22 +423,35 @@ fun ResultsScreen(
             // 5. Ingredients WITHOUT printed %
             if (nonPercentageItems.isNotEmpty()) {
                 item {
-                    Column(modifier = Modifier.padding(top = 4.dp)) {
-                        Text(
-                            text = if (percentageItems.isNotEmpty()) {
-                                "Other Ingredients Without Printed % (${nonPercentageItems.size})"
-                            } else {
-                                "Detected Ingredients (${nonPercentageItems.size})"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        if (percentageItems.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Packet didn't print exact % for these items. Tap any card to inspect safety & bans.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = if (percentageItems.isNotEmpty()) {
+                                    "Other Ingredients Without Printed % (${nonPercentageItems.size})"
+                                } else {
+                                    "Detected Ingredients (${nonPercentageItems.size})"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
                             )
+                            if (percentageItems.isNotEmpty()) {
+                                Text(
+                                    text = "Packet didn't print exact % for these items. Tap any card to inspect safety & bans.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (percentageItems.isEmpty()) {
+                            TextButton(onClick = { onOpenIngredientEditor(null) }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Edit / Fix")
+                            }
                         }
                     }
                 }
@@ -418,6 +460,7 @@ fun ResultsScreen(
                         ingredient = item,
                         highlighted = highlightUnlisted,
                         onClick = { onSelectIngredient(item) },
+                        onEditClick = { onOpenIngredientEditor(item.id) },
                         onRestrictionClick = { url -> openUrlInBrowser(url) },
                     )
                 }
@@ -462,8 +505,58 @@ fun ResultsScreen(
     selectedIngredient?.let { ingredient ->
         IngredientDetailSheet(
             ingredient = ingredient,
+            onEditClick = { onOpenIngredientEditor(ingredient.id) },
             onDismiss = { onSelectIngredient(null) },
         )
+    }
+
+    if (isEditingIngredients) {
+        EditIngredientsSheet(
+            ingredients = scanResult.ingredients,
+            focusIngredientId = focusEditIngredientId,
+            onDismiss = onDismissIngredientEditor,
+            onReanalyze = onReanalyzeEdited,
+        )
+    }
+
+    if (isReanalyzing) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .padding(horizontal = 32.dp)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(48.dp),
+                        strokeWidth = 4.dp,
+                    )
+                    Text(
+                        text = "Re-Analyzing Ingredients",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = reanalyzingStep,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
     }
 
     zoomedPhotoPath?.let { path ->
@@ -769,6 +862,7 @@ private fun IngredientRowCard(
     ingredient: IngredientAnalysis,
     highlighted: Boolean,
     onClick: () -> Unit,
+    onEditClick: () -> Unit,
     onRestrictionClick: (String) -> Unit,
 ) {
     val tier = ingredient.tier
@@ -879,7 +973,15 @@ private fun IngredientRowCard(
                     }
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            IconButton(onClick = onEditClick) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Edit Ingredient",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = "Inspect",

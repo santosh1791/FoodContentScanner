@@ -42,6 +42,12 @@ data class QueuedPhotoItem(
     val cropAppliedCount: Int = 0,
 )
 
+data class EditableIngredientDraft(
+    val key: String,
+    val name: String,
+    val percentageText: String,
+)
+
 data class ScannerUiState(
     val destination: AppDestination = AppDestination.HISTORY_HOME,
     val savedHistory: List<SavedScanSummary> = emptyList(),
@@ -54,6 +60,8 @@ data class ScannerUiState(
     val scanResult: ScanResult? = null,
     val selectedIngredient: IngredientAnalysis? = null,
     val highlightUnlistedSection: Boolean = false,
+    val isEditingIngredients: Boolean = false,
+    val focusEditIngredientId: String? = null,
 ) {
     val activePhoto: QueuedPhotoItem?
         get() = activePhotoIndex?.let { queuedPhotos.getOrNull(it) }
@@ -517,5 +525,81 @@ class ScannerViewModel(
 
     fun toggleHighlightUnlisted() {
         _uiState.update { it.copy(highlightUnlistedSection = true, selectedIngredient = null) }
+    }
+
+    fun openIngredientEditor(focusIngredientId: String? = null) {
+        _uiState.update {
+            it.copy(
+                selectedIngredient = null,
+                isEditingIngredients = true,
+                focusEditIngredientId = focusIngredientId,
+            )
+        }
+    }
+
+    fun dismissIngredientEditor() {
+        _uiState.update {
+            it.copy(
+                isEditingIngredients = false,
+                focusEditIngredientId = null,
+            )
+        }
+    }
+
+    fun reanalyzeEditedIngredients(edits: List<EditableIngredientDraft>) {
+        val currentScan = _uiState.value.scanResult ?: return
+        val parsed = edits.mapNotNull { draft ->
+            IngredientParser.fromEditedEntry(draft.name, draft.percentageText)
+        }
+        if (parsed.isEmpty()) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isEditingIngredients = false,
+                    focusEditIngredientId = null,
+                    selectedIngredient = null,
+                    isAnalyzing = true,
+                    analyzingStep = "Re-analyzing ${parsed.size} corrected ingredients across multiple public web sources...",
+                )
+            }
+
+            val dedup = IngredientParser.mergeAndDeduplicate(listOf(parsed))
+            val analyzed = researchService.researchAll(dedup.ingredients)
+            val timing = MealTimingAnalyzer.evaluate(analyzed)
+            val hasAnyPct = analyzed.any { it.percentage != null }
+            val onlineOk = analyzed.any { it.searchedOnline }
+
+            val editedSummaryText = dedup.ingredients.joinToString(", ") { item ->
+                item.percentage?.let { pct ->
+                    val pctLabel = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else String.format("%.1f%%", pct)
+                    "${item.displayName} ($pctLabel)"
+                } ?: item.displayName
+            }
+
+            val updatedScan = currentScan.copy(
+                ingredientsSectionText = editedSummaryText,
+                ingredients = analyzed,
+                timingRecommendation = timing,
+                hasAnyPercentage = hasAnyPct,
+                onlineSearchSucceeded = onlineOk,
+                duplicatesRemoved = dedup.duplicatesRemoved,
+            )
+
+            val saved = historyRepository.saveScan(
+                result = updatedScan,
+                croppedBitmaps = emptyList(),
+            )
+            val updatedHistory = historyRepository.listHistory()
+
+            _uiState.update {
+                it.copy(
+                    isAnalyzing = false,
+                    analyzingStep = "",
+                    scanResult = saved,
+                    savedHistory = updatedHistory,
+                )
+            }
+        }
     }
 }

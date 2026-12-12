@@ -31,14 +31,18 @@ class ScanHistoryRepository(context: Context) {
         }
         val scanDir = File(historyRoot, scanId).apply { mkdirs() }
 
-        val savedPaths = croppedBitmaps.mapIndexedNotNull { idx, bitmap ->
-            val file = File(scanDir, "crop_$idx.jpg")
-            runCatching {
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                }
-                file.absolutePath
-            }.getOrNull()
+        val savedPaths = if (croppedBitmaps.isNotEmpty()) {
+            croppedBitmaps.mapIndexedNotNull { idx, bitmap ->
+                val file = File(scanDir, "crop_$idx.jpg")
+                runCatching {
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    }
+                    file.absolutePath
+                }.getOrNull()
+            }
+        } else {
+            result.croppedImagePaths
         }
 
         val finalResult = result.copy(
