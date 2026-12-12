@@ -24,9 +24,13 @@
 ## 3. End-to-End User Flow
 
 ```
-Camera Permission Check
-   │
-   ▼
+HistoryHomeScreen (App Launch Screen — Camera stays OFF)
+   ├─ Lists all locally saved previous scans (with cropped thumbnail, date, timing, tier counts)
+   ├─ Tap any saved scan -> opens ResultsScreen directly (including cropped label photos)
+   ├─ Delete saved scan  -> removes report & cropped photos from device storage
+   └─ Tap [New Scan]     -> opens CameraX & requests Camera Permission if needed
+         │
+         ▼
 Live CameraX Preview (or Gallery Picker / Demo Sample)
    │  [User captures photo]
    ▼
@@ -58,6 +62,7 @@ Post-Capture Multi-Photo Crop & Review Screen (CameraX immediately unbound/stopp
          ▼
    ResultsScreen
      ├─ Critical Deep Red Alert (if any) & 5-Tier Count Summary
+     ├─ Cropped Label Photos card (horizontal gallery + tap to zoom full-screen)
      ├─ Aggregate "Best Time of Day to Eat" Card (Morning / Evening / Night + Why)
      ├─ Interactive Color Pie Chart (for printed % ingredients + Other Unlisted % slice)
      ├─ Clickable Ingredient Cards (with separated Ban / Restriction / Recommendation chips)
@@ -132,12 +137,15 @@ Each `RegulatoryFinding` stores `authority`, `detail`, `sourceTitle`, and `sourc
 - **`domain/MealTimingAnalyzer.kt`**:
   - Evaluates the aggregate ingredient list to produce a `MealTimingRecommendation` with `morningVerdict`, `eveningVerdict`, and `nightVerdict` (`BEST`, `OKAY`, `AVOID`) plus a plain-English `whyExplanation`.
 
-### 5.5 UI & Navigation
-- **`MainActivity.kt` & `Navigation.kt`**: Hosts `ScannerViewModel` across `CameraScreen` (live camera + post-capture crop/review) and `ResultsScreen`, with `BackHandler` support.
-- **`ui/scanner/ScannerViewModel.kt`**: Coordinates camera capture review, iterative cropping (`applyCropSelection`, `resetCropToOriginal`), OCR-first analysis, and `runSampleScan()`.
+### 5.5 Local History Persistence & UI
+- **`data/ScanHistoryRepository.kt`**:
+  - Persists completed `ScanResult` JSON (`report.json`) and cropped JPEG images (`crop_0.jpg`, `crop_1.jpg`, ...) under `context.filesDir/scan_history/<scanId>/`, and supports `saveScan()`, `listHistory()`, `loadScan()`, and `deleteScan()`.
+- **`MainActivity.kt` & `Navigation.kt`**: Hosts `ScannerViewModel` across `AppDestination.HISTORY_HOME` (`HistoryHomeScreen`), `AppDestination.CAMERA_SCAN` (`CameraScreen`), and `AppDestination.RESULTS` (`ResultsScreen`), with `BackHandler` support.
+- **`ui/home/HistoryHomeScreen.kt`**: Launch screen showing all saved previous scans (with cropped preview thumbnails, timestamp, meal timing summary, tier counts, delete button) and the **New Scan** button that opens the camera only on demand.
+- **`ui/scanner/ScannerViewModel.kt`**: `AndroidViewModel` coordinating saved scan history, camera capture review, iterative cropping (`applyCropSelection`, `resetCropToOriginal`), OCR-first analysis, and `runSampleScan()`.
 - **`ui/scanner/CameraScreen.kt`**: Live CameraX preview with torch toggle, gallery picker, demo button, `CapturedPhotoCropContent`, loading overlay, and readability error `AlertDialog`.
 - **`ui/components/IngredientPieChart.kt`**: Custom Compose `Canvas` pie chart for ingredients with printed `%`, adding an `Other Unlisted %` slice when total printed `% < 99%`, with polar-coordinate tap hit-testing.
-- **`ui/results/ResultsScreen.kt`**: Displays Deep Red alerts, multi-source status, `MealTimingCard`, `IngredientPieChart`, 5-tier legend, clickable ingredient cards with separated `Banned` / `Restricted` / `Advised` chips, and collapsible scanned label text.
+- **`ui/results/ResultsScreen.kt`**: Displays Deep Red alerts, multi-source status, **Cropped Label Photos** gallery (with full-screen zoom dialog), `MealTimingCard`, `IngredientPieChart`, 5-tier legend, clickable ingredient cards with separated `Banned` / `Restricted` / `Advised` chips, and collapsible scanned label text.
 - **`ui/components/IngredientDetailSheet.kt`**: Modal bottom sheet with theme-aware surface/text contrast (Light & Dark mode safe), chemical name, health benefits/risks, separated clickable cards for **Government Bans**, **Legal Restrictions & Limits**, and **Usage Recommendations**, plus live web research summary.
 
 ---

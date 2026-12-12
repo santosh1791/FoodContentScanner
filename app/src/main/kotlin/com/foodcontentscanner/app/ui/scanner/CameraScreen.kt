@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -114,6 +115,7 @@ fun CameraScreen(
     onRetakePhoto: () -> Unit,
     onAdjustCropAfterError: () -> Unit,
     onDismissReadabilityPopup: () -> Unit,
+    onBackToHistory: () -> Unit,
     onRunSampleScan: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -177,6 +179,7 @@ fun CameraScreen(
                     isAnalyzing = uiState.isAnalyzing,
                     onPhotoCaptured = onPhotoCapturedForReview,
                     onOpenReview = onOpenQueuedReview,
+                    onBackToHistory = onBackToHistory,
                     onPickFromGallery = {
                         galleryLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -202,6 +205,7 @@ fun CameraScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )
                     },
+                    onBackToHistory = onBackToHistory,
                     onRunSampleScan = onRunSampleScan,
                 )
             }
@@ -574,6 +578,7 @@ private fun CameraPreviewContent(
     isAnalyzing: Boolean,
     onPhotoCaptured: (Bitmap) -> Unit,
     onOpenReview: () -> Unit,
+    onBackToHistory: () -> Unit,
     onPickFromGallery: () -> Unit,
     onRunSampleScan: () -> Unit,
 ) {
@@ -675,17 +680,32 @@ private fun CameraPreviewContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.Black.copy(alpha = 0.55f),
-                ) {
-                    Text(
-                        text = "Food Content Scanner",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onBackToHistory,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Saved Scans",
+                            tint = Color.White,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.55f),
+                    ) {
+                        Text(
+                            text = "New Scan",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -897,6 +917,7 @@ private fun CameraPermissionScreen(
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickFromGallery: () -> Unit,
+    onBackToHistory: () -> Unit,
     onRunSampleScan: () -> Unit,
 ) {
     Column(
@@ -980,6 +1001,12 @@ private fun CameraPermissionScreen(
             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text("Try Sample Chips Packet")
+        }
+
+        TextButton(onClick = onBackToHistory) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Back to Previous Scans")
         }
     }
 }

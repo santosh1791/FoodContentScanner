@@ -1,15 +1,18 @@
 package com.foodcontentscanner.app.ui.scanner
 
+import android.app.Application
 import android.graphics.Bitmap
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.foodcontentscanner.app.data.IngredientResearchService
+import com.foodcontentscanner.app.data.ScanHistoryRepository
 import com.foodcontentscanner.app.domain.IngredientParser
 import com.foodcontentscanner.app.domain.MealTimingAnalyzer
 import com.foodcontentscanner.app.domain.ReadabilityChecker
 import com.foodcontentscanner.app.model.IngredientAnalysis
 import com.foodcontentscanner.app.model.ParsedIngredient
 import com.foodcontentscanner.app.model.ReadabilityResult
+import com.foodcontentscanner.app.model.SavedScanSummary
 import com.foodcontentscanner.app.model.ScanResult
 import com.foodcontentscanner.app.ui.components.NormalizedCropRect
 import com.foodcontentscanner.app.util.BitmapUtils
@@ -25,6 +28,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+enum class AppDestination {
+    HISTORY_HOME,
+    CAMERA_SCAN,
+    RESULTS,
+}
+
 data class QueuedPhotoItem(
     val id: Long,
     val originalBitmap: Bitmap,
@@ -34,6 +43,9 @@ data class QueuedPhotoItem(
 )
 
 data class ScannerUiState(
+    val destination: AppDestination = AppDestination.HISTORY_HOME,
+    val savedHistory: List<SavedScanSummary> = emptyList(),
+    val isLoadingHistory: Boolean = true,
     val queuedPhotos: List<QueuedPhotoItem> = emptyList(),
     val activePhotoIndex: Int? = null,
     val isAnalyzing: Boolean = false,
@@ -48,14 +60,86 @@ data class ScannerUiState(
 }
 
 class ScannerViewModel(
-    private val researchService: IngredientResearchService = IngredientResearchService(),
-) : ViewModel() {
+    application: Application,
+) : AndroidViewModel(application) {
+
+    private val researchService = IngredientResearchService()
+    private val historyRepository = ScanHistoryRepository(application)
 
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+
+    init {
+        refreshHistory()
+    }
+
+    fun refreshHistory() {
+        viewModelScope.launch {
+            val items = historyRepository.listHistory()
+            _uiState.update {
+                it.copy(
+                    savedHistory = items,
+                    isLoadingHistory = false,
+                )
+            }
+        }
+    }
+
+    fun startNewScan() {
+        _uiState.update {
+            it.copy(
+                destination = AppDestination.CAMERA_SCAN,
+                queuedPhotos = emptyList(),
+                activePhotoIndex = null,
+                scanResult = null,
+                selectedIngredient = null,
+                highlightUnlistedSection = false,
+                readabilityPopup = null,
+            )
+        }
+    }
+
+    fun openSavedScan(scanId: String) {
+        viewModelScope.launch {
+            val loaded = historyRepository.loadScan(scanId)
+            if (loaded != null) {
+                _uiState.update {
+                    it.copy(
+                        destination = AppDestination.RESULTS,
+                        scanResult = loaded,
+                        selectedIngredient = null,
+                        highlightUnlistedSection = false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteSavedScan(scanId: String) {
+        viewModelScope.launch {
+            historyRepository.deleteScan(scanId)
+            refreshHistory()
+        }
+    }
+
+    fun backToHistoryHome() {
+        _uiState.update {
+            it.copy(
+                destination = AppDestination.HISTORY_HOME,
+                queuedPhotos = emptyList(),
+                activePhotoIndex = null,
+                scanResult = null,
+                selectedIngredient = null,
+                highlightUnlistedSection = false,
+                readabilityPopup = null,
+                isAnalyzing = false,
+            )
+        }
+        refreshHistory()
     }
 
     /** Stops camera and opens crop/review screen for the newly captured or picked photo. */
@@ -68,6 +152,7 @@ class ScannerViewModel(
             )
             val updated = state.queuedPhotos + newItem
             state.copy(
+                destination = AppDestination.CAMERA_SCAN,
                 queuedPhotos = updated,
                 activePhotoIndex = updated.lastIndex,
                 readabilityPopup = null,
@@ -207,6 +292,7 @@ class ScannerViewModel(
             val perPhotoSections = mutableListOf<String>()
             val perPhotoRawTexts = mutableListOf<String>()
             val perPhotoParsed = mutableListOf<List<ParsedIngredient>>()
+            val croppedBitmaps = photos.map { it.currentBitmap }
 
             for ((index, item) in photos.withIndex()) {
                 val photoLabel = if (photos.size > 1) "Photo ${index + 1} of ${photos.size}" else "image"
@@ -251,11 +337,11 @@ class ScannerViewModel(
                             activePhotoIndex = index,
                             isAnalyzing = false,
                             analyzingStep = "",
-                            readabilityPopup = (diagnostic ?: ReadabilityResult(
+                            readabilityPopup = diagnostic ?: ReadabilityResult(
                                 isReadable = false,
                                 reasonTitle = "Could Not Read $photoLabel",
                                 reasonMessage = "OCR failed on $photoLabel (${e.localizedMessage ?: "unknown error"}). Adjust crop or retake it.",
-                            )),
+                            ),
                         )
                     }
                     return@launch
@@ -312,10 +398,11 @@ class ScannerViewModel(
             val combinedSection = perPhotoSections.joinToString("\n\n---\n\n")
             val combinedRaw = perPhotoRawTexts.joinToString("\n\n---\n\n")
 
-            analyzeMergedIngredients(
+            analyzeAndSaveMergedIngredients(
                 parsed = dedup.ingredients,
                 duplicatesRemoved = dedup.duplicatesRemoved,
                 photoCount = photos.size,
+                croppedBitmaps = croppedBitmaps,
                 rawOcrText = combinedRaw,
                 section = combinedSection,
                 productHint = if (photos.size > 1) "Scanned Food (${photos.size} Photos)" else "Scanned Food Packet",
@@ -336,6 +423,7 @@ class ScannerViewModel(
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
+                    destination = AppDestination.CAMERA_SCAN,
                     queuedPhotos = emptyList(),
                     activePhotoIndex = null,
                     isAnalyzing = true,
@@ -345,10 +433,11 @@ class ScannerViewModel(
             }
             val section = IngredientParser.extractIngredientsSection(samplePacketText)
             val parsed = IngredientParser.parseIngredients(section)
-            analyzeMergedIngredients(
+            analyzeAndSaveMergedIngredients(
                 parsed = parsed,
                 duplicatesRemoved = 0,
                 photoCount = 1,
+                croppedBitmaps = emptyList(),
                 rawOcrText = samplePacketText,
                 section = section,
                 productHint = "Sample Chips Packet",
@@ -356,10 +445,11 @@ class ScannerViewModel(
         }
     }
 
-    private suspend fun analyzeMergedIngredients(
+    private suspend fun analyzeAndSaveMergedIngredients(
         parsed: List<ParsedIngredient>,
         duplicatesRemoved: Int,
         photoCount: Int,
+        croppedBitmaps: List<Bitmap>,
         rawOcrText: String,
         section: String,
         productHint: String,
@@ -375,23 +465,33 @@ class ScannerViewModel(
         val hasAnyPct = analyzed.any { it.percentage != null }
         val onlineOk = analyzed.any { it.searchedOnline }
 
+        val draftResult = ScanResult(
+            productHint = productHint,
+            rawOcrText = rawOcrText,
+            ingredientsSectionText = section,
+            ingredients = analyzed,
+            timingRecommendation = timing,
+            hasAnyPercentage = hasAnyPct,
+            onlineSearchSucceeded = onlineOk,
+            photoCount = photoCount,
+            duplicatesRemoved = duplicatesRemoved,
+        )
+
+        val savedResult = historyRepository.saveScan(
+            result = draftResult,
+            croppedBitmaps = croppedBitmaps,
+        )
+        val updatedHistory = historyRepository.listHistory()
+
         _uiState.update {
             it.copy(
+                destination = AppDestination.RESULTS,
+                savedHistory = updatedHistory,
                 queuedPhotos = emptyList(),
                 activePhotoIndex = null,
                 isAnalyzing = false,
                 analyzingStep = "",
-                scanResult = ScanResult(
-                    productHint = productHint,
-                    rawOcrText = rawOcrText,
-                    ingredientsSectionText = section,
-                    ingredients = analyzed,
-                    timingRecommendation = timing,
-                    hasAnyPercentage = hasAnyPct,
-                    onlineSearchSucceeded = onlineOk,
-                    photoCount = photoCount,
-                    duplicatesRemoved = duplicatesRemoved,
-                ),
+                scanResult = savedResult,
                 selectedIngredient = null,
                 highlightUnlistedSection = false,
             )
@@ -417,17 +517,5 @@ class ScannerViewModel(
 
     fun toggleHighlightUnlisted() {
         _uiState.update { it.copy(highlightUnlistedSection = true, selectedIngredient = null) }
-    }
-
-    fun clearScanResult() {
-        _uiState.update {
-            it.copy(
-                queuedPhotos = emptyList(),
-                activePhotoIndex = null,
-                scanResult = null,
-                selectedIngredient = null,
-                highlightUnlistedSection = false,
-            )
-        }
     }
 }

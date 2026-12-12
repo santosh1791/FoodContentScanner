@@ -126,6 +126,7 @@ data class ReadabilityResult(
 )
 
 data class ScanResult(
+    val id: String = "",
     val productHint: String,
     val rawOcrText: String,
     val ingredientsSectionText: String,
@@ -135,5 +136,19 @@ data class ScanResult(
     val onlineSearchSucceeded: Boolean,
     val photoCount: Int = 1,
     val duplicatesRemoved: Int = 0,
+    val croppedImagePaths: List<String> = emptyList(),
     val scanTimestampMs: Long = System.currentTimeMillis(),
+)
+
+data class SavedScanSummary(
+    val id: String,
+    val title: String,
+    val ingredientCount: Int,
+    val deepRedCount: Int,
+    val redCount: Int,
+    val greenCount: Int,
+    val timingHeadline: String,
+    val photoCount: Int,
+    val croppedImagePaths: List<String>,
+    val scanTimestampMs: Long,
 )

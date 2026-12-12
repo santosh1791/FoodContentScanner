@@ -84,6 +84,7 @@ class MainScreenTest {
                 highlightUnlisted = false,
                 onSelectIngredient = {},
                 onUnlistedSliceTapped = {},
+                onBackToHistory = {},
                 onScanAgain = {},
             )
         }

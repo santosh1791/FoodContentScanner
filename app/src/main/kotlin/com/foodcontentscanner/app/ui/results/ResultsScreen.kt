@@ -1,10 +1,13 @@
 package com.foodcontentscanner.app.ui.results
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +36,8 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Dangerous
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -64,13 +71,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.foodcontentscanner.app.model.IngredientAnalysis
 import com.foodcontentscanner.app.model.MealTimingRecommendation
 import com.foodcontentscanner.app.model.SafetyTier
@@ -87,6 +98,7 @@ fun ResultsScreen(
     highlightUnlisted: Boolean,
     onSelectIngredient: (IngredientAnalysis?) -> Unit,
     onUnlistedSliceTapped: () -> Unit,
+    onBackToHistory: () -> Unit,
     onScanAgain: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -117,6 +129,7 @@ fun ResultsScreen(
     }
     val listState = rememberLazyListState()
     var showRawOcr by remember { mutableStateOf(false) }
+    var zoomedPhotoPath by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(highlightUnlisted) {
         if (highlightUnlisted && nonPercentageItems.isNotEmpty()) {
@@ -146,10 +159,10 @@ fun ResultsScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onScanAgain) {
+                    IconButton(onClick = onBackToHistory) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back to Camera",
+                            contentDescription = "Back to Saved Scans",
                         )
                     }
                 },
@@ -288,7 +301,17 @@ fun ResultsScreen(
                 }
             }
 
-            // 2. Level 2: Aggregate Best Time of Day Card (Morning / Evening / Night + Why)
+            // 2. Cropped Label Photos captured for this scan (shown for both fresh & old scans!)
+            if (scanResult.croppedImagePaths.isNotEmpty()) {
+                item {
+                    CroppedPhotosCard(
+                        imagePaths = scanResult.croppedImagePaths,
+                        onPhotoClick = { zoomedPhotoPath = it },
+                    )
+                }
+            }
+
+            // 3. Level 2: Aggregate Best Time of Day Card (Morning / Evening / Night + Why)
             item {
                 MealTimingCard(timing = scanResult.timingRecommendation)
             }
@@ -441,6 +464,144 @@ fun ResultsScreen(
             ingredient = ingredient,
             onDismiss = { onSelectIngredient(null) },
         )
+    }
+
+    zoomedPhotoPath?.let { path ->
+        CroppedPhotoZoomDialog(
+            imagePath = path,
+            onDismiss = { zoomedPhotoPath = null },
+        )
+    }
+}
+
+@Composable
+private fun CroppedPhotosCard(
+    imagePaths: List<String>,
+    onPhotoClick: (String) -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Crop,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "Cropped Label Photo${if (imagePaths.size > 1) "s (${imagePaths.size})" else ""}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Tap any cropped photo to view full size",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(imagePaths) { idx, path ->
+                    val bmp = remember(path) {
+                        runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+                    }
+                    if (bmp != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .height(104.dp)
+                                .width(180.dp)
+                                .clickable { onPhotoClick(path) },
+                        ) {
+                            Box {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = "Cropped Photo ${idx + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(6.dp),
+                                ) {
+                                    Text(
+                                        text = "Crop ${idx + 1}",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CroppedPhotoZoomDialog(
+    imagePath: String,
+    onDismiss: () -> Unit,
+) {
+    val bmp = remember(imagePath) {
+        runCatching { BitmapFactory.decodeFile(imagePath)?.asImageBitmap() }.getOrNull()
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f))
+                .padding(16.dp),
+        ) {
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = "Zoomed Cropped Label",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .align(Alignment.Center),
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 16.dp)
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.18f)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = Color.White,
+                )
+            }
+        }
     }
 }
 
